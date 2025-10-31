@@ -80,8 +80,8 @@ class POSMainWindow:
         category_frame.rowconfigure(0, weight=1)
         
         # Simple frame for category buttons (no scrolling, shows all categories)
-        self.category_scrollable_frame = ttk.Frame(category_frame)
-        self.category_scrollable_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
+        self.category_frame = ttk.Frame(category_frame)
+        self.category_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
         
         # Initialize category variables
         self.selected_category = "All Categories"
@@ -97,13 +97,17 @@ class POSMainWindow:
         
         # Create notebook for category tabs with vertical orientation
         style = ttk.Style()
-        # Configure vertical tabs with visual gaps
+        # Configure vertical tabs with spacing between them
         style.configure('lefttab.TNotebook', 
-                       tabposition='wn')
+                       tabposition='wn',
+                       background='#404040',  # Dark background to show gaps
+                       borderwidth=0)
         style.configure('lefttab.TNotebook.Tab', 
-                       padding=[12, 12, 12, 15],  # Add bottom padding to create gap effect
-                       relief='raised',
-                       borderwidth=1)
+                       padding=[12, 12],
+                       background='#505050',
+                       foreground='white')
+        style.map('lefttab.TNotebook.Tab',
+                 background=[('selected', '#606060')])
         
         self.category_notebook = ttk.Notebook(products_frame, style='lefttab.TNotebook')
         self.category_notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
@@ -126,8 +130,8 @@ class POSMainWindow:
         self.cart_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
         # Configure cart columns
-        self.cart_tree.heading("Product", text="Product (click to remove)")
-        self.cart_tree.heading("Qty", text="Qty (click to edit)")
+        self.cart_tree.heading("Product", text="Product")
+        self.cart_tree.heading("Qty", text="Qty")
         self.cart_tree.heading("Price", text="Price")
         self.cart_tree.heading("Total", text="Total")
         
