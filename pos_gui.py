@@ -28,18 +28,18 @@ class POSMainWindow:
         main_frame = ttk.Frame(self.root, padding="10")
         main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        # Configure grid weights
+        # Configure grid weights for 2 columns
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
-        main_frame.columnconfigure(0, weight=1)
-        main_frame.columnconfigure(1, weight=1)
+        main_frame.columnconfigure(0, weight=1)  # Products column - expandable
+        main_frame.columnconfigure(1, weight=0)  # Order column - fixed width
         main_frame.rowconfigure(1, weight=1)
         
         # Title
         title_label = ttk.Label(main_frame, text="Point of Sale System", font=("Arial", 16, "bold"))
         title_label.grid(row=0, column=0, columnspan=2, pady=(0, 20))
         
-        # Left side - Products
+        # Left side - Products with tabbed categories
         self.setup_products_section(main_frame)
         
         # Right side - Order Summary
@@ -71,83 +71,57 @@ class POSMainWindow:
         menubar.add_cascade(label="Help", menu=help_menu)
         help_menu.add_command(label="About", command=self.show_about)
     
-    def setup_products_section(self, parent):
-        """Setup the products section on the left"""
-        # Products frame
-        products_frame = ttk.LabelFrame(parent, text="Products", padding="10")
-        products_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 10))
-        products_frame.columnconfigure(0, weight=1)
-        products_frame.rowconfigure(2, weight=1)
-        
-        # Category filter with buttons
-        category_frame = ttk.LabelFrame(products_frame, text="Categories", padding="5")
-        category_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+    def setup_categories_section(self, parent):
+        """Setup the categories section on the left"""
+        # Category frame
+        category_frame = ttk.LabelFrame(parent, padding="10")
+        category_frame.grid(row=1, column=0, sticky=(tk.W, tk.N, tk.S), padx=(0, 10))
         category_frame.columnconfigure(0, weight=1)
+        category_frame.rowconfigure(0, weight=1)
         
-        # Scrollable frame for category buttons
-        self.category_canvas = tk.Canvas(category_frame, height=80)
-        self.category_scrollbar = ttk.Scrollbar(category_frame, orient="horizontal", command=self.category_canvas.xview)
-        self.category_scrollable_frame = ttk.Frame(self.category_canvas)
-        
-        self.category_scrollable_frame.bind(
-            "<Configure>",
-            lambda e: self.category_canvas.configure(scrollregion=self.category_canvas.bbox("all"))
-        )
-        
-        self.category_canvas.create_window((0, 0), window=self.category_scrollable_frame, anchor="nw")
-        self.category_canvas.configure(xscrollcommand=self.category_scrollbar.set)
-        
-        self.category_canvas.grid(row=0, column=0, sticky=(tk.W, tk.E))
-        self.category_scrollbar.grid(row=1, column=0, sticky=(tk.W, tk.E))
-        
-        # Bind mouse wheel scrolling for category buttons
-        self.category_canvas.bind("<MouseWheel>", self._on_category_mousewheel)
-        self.category_canvas.bind("<Button-4>", self._on_category_mousewheel)
-        self.category_canvas.bind("<Button-5>", self._on_category_mousewheel)
+        # Simple frame for category buttons (no scrolling, shows all categories)
+        self.category_scrollable_frame = ttk.Frame(category_frame)
+        self.category_scrollable_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
         
         # Initialize category variables
         self.selected_category = "All Categories"
         self.category_buttons = []
+
+    def setup_products_section(self, parent):
+        """Setup the products section with tabbed categories on the left"""
+        # Products frame
+        products_frame = ttk.LabelFrame(parent, text="Products", padding="10")
+        products_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 10))
+        products_frame.columnconfigure(0, weight=1)
+        products_frame.rowconfigure(0, weight=1)
         
-        # Products list
-        self.products_tree = ttk.Treeview(products_frame, columns=("ID", "Name", "Category", "Price"), show="headings", height=15)
-        self.products_tree.grid(row=2, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        # Create notebook for category tabs with vertical orientation
+        style = ttk.Style()
+        # Configure vertical tabs with visual gaps
+        style.configure('lefttab.TNotebook', 
+                       tabposition='wn')
+        style.configure('lefttab.TNotebook.Tab', 
+                       padding=[12, 12, 12, 15],  # Add bottom padding to create gap effect
+                       relief='raised',
+                       borderwidth=1)
         
-        # Configure columns
-        self.products_tree.heading("ID", text="ID")
-        self.products_tree.heading("Name", text="Product Name")
-        self.products_tree.heading("Category", text="Category")
-        self.products_tree.heading("Price", text="Price")
+        self.category_notebook = ttk.Notebook(products_frame, style='lefttab.TNotebook')
+        self.category_notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         
-        self.products_tree.column("ID", width=50)
-        self.products_tree.column("Name", width=200)
-        self.products_tree.column("Category", width=120)
-        self.products_tree.column("Price", width=80)
+        # Initialize category variables
+        self.selected_category = "All Categories"
+        self.category_tabs = {}
         
-        # Scrollbar for products
-        products_scrollbar = ttk.Scrollbar(products_frame, orient=tk.VERTICAL, command=self.products_tree.yview)
-        products_scrollbar.grid(row=2, column=1, sticky=(tk.N, tk.S))
-        self.products_tree.configure(yscrollcommand=products_scrollbar.set)
-        
-        # Double-click to add to cart
-        self.products_tree.bind("<Double-1>", self.add_to_cart)
-    
-    def _on_category_mousewheel(self, event):
-        """Handle mouse wheel scrolling on category canvas"""
-        if event.num == 4 or event.delta > 0:
-            self.category_canvas.xview_scroll(-1, "units")
-        elif event.num == 5 or event.delta < 0:
-            self.category_canvas.xview_scroll(1, "units")
-    
+        # Load categories and create tabs
+        self.load_category_tabs()
+
     def setup_order_section(self, parent):
         """Setup the order section on the right"""
         # Order frame
         order_frame = ttk.LabelFrame(parent, text="Current Order", padding="10")
         order_frame.grid(row=1, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
         order_frame.columnconfigure(0, weight=1)
-        order_frame.rowconfigure(0, weight=1)
-        
-        # Cart items
+        order_frame.rowconfigure(0, weight=1)        # Cart items
         self.cart_tree = ttk.Treeview(order_frame, columns=("Product", "Qty", "Price", "Total"), show="headings", height=10)
         self.cart_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
@@ -204,15 +178,29 @@ class POSMainWindow:
         self.load_products()
     
     def load_categories(self):
-        """Load categories as clickable buttons"""
-        # Clear existing buttons
-        for button in self.category_buttons:
-            button.destroy()
-        self.category_buttons.clear()
+        """Load categories as tabs - compatibility method"""
+        # This method now redirects to the tab loading system
+        if hasattr(self, 'category_notebook'):
+            self.load_category_tabs()
+        else:
+            # Keep the category_buttons list for compatibility
+            self.category_buttons = []
+    
+    def create_category_button(self, category_name, icon, position):
+        """Create a category button with icon - no longer used with tab interface"""
+        # This method is kept for compatibility but does nothing with tab interface
+        pass
+
+    def load_category_tabs(self):
+        """Load categories as tabs with product lists"""
+        # Clear existing tabs
+        for tab_id in self.category_notebook.tabs():
+            self.category_notebook.forget(tab_id)
+        self.category_tabs.clear()
         
-        # Category icons (you can replace these with actual image files)
+        # Category icons
         category_icons = {
-            "All Categories": "🏪",
+            "All Categories": "🍿",
             "Beverages": "🥤",
             "Snacks": "🍿", 
             "Electronics": "📱",
@@ -224,106 +212,102 @@ class POSMainWindow:
             "Sports": "⚽"
         }
         
-        # Add "All Categories" button first
-        self.create_category_button("All Categories", category_icons.get("All Categories", "📦"), 0)
+        # Create "All Categories" tab first
+        self.create_category_tab("All Categories", category_icons.get("All Categories", "📦"))
         
-        # Add category buttons
+        # Create tabs for each category
         categories = self.db.get_categories()
-        for i, category in enumerate(categories):
+        for category in categories:
             category_name = category[1]
-            icon = category_icons.get(category_name, "📦")  # Default icon
-            self.create_category_button(category_name, icon, i + 1)
+            icon = category_icons.get(category_name, "📦")
+            self.create_category_tab(category_name, icon)
     
-    def create_category_button(self, category_name, icon, position):
-        """Create a category button with icon"""
-        button_frame = ttk.Frame(self.category_scrollable_frame)
-        button_frame.grid(row=0, column=position, padx=5, pady=5)
+    def create_category_tab(self, category_name, icon):
+        """Create a tab for a category with its product list"""
+        # Create frame for this tab
+        tab_frame = ttk.Frame(self.category_notebook)
+        tab_frame.columnconfigure(0, weight=1)
+        tab_frame.rowconfigure(0, weight=1)
         
-        # Create button with icon and text
-        style_name = f"Category.{category_name.replace(' ', '')}.TButton"
+        # Create treeview for products in this category
+        products_tree = ttk.Treeview(tab_frame, columns=("ID", "Name", "Price"), show="headings", height=15)
+        products_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
         
-        button = tk.Button(
-            button_frame,
-            text=f"{icon}\n{category_name}",
-            font=("Arial", 9),
-            width=10,
-            height=3,
-            relief="raised",
-            borderwidth=2,
-            bg="#f0f0f0",
-            activebackground="#e0e0e0",
-            command=lambda cat=category_name: self.select_category(cat)
-        )
-        button.pack()
+        # Configure columns
+        products_tree.heading("ID", text="ID")
+        products_tree.heading("Name", text="Product Name")
+        products_tree.heading("Price", text="Price")
         
-        self.category_buttons.append(button_frame)
+        products_tree.column("ID", width=50)
+        products_tree.column("Name", width=300)
+        products_tree.column("Price", width=100, anchor='e')  # Right align price
         
-        # Highlight if this is the selected category
-        if category_name == self.selected_category:
-            button.config(bg="#4CAF50", fg="white", relief="sunken")
-    
-    def select_category(self, category_name):
-        """Select a category and filter products"""
-        self.selected_category = category_name
-        self.update_category_buttons()
-        self.filter_products()
-    
-    def update_category_buttons(self):
-        """Update the visual state of category buttons"""
-        for i, button_frame in enumerate(self.category_buttons):
-            button = button_frame.winfo_children()[0]  # Get the button widget
-            if i == 0:  # "All Categories" button
-                category_name = "All Categories"
-            else:
-                categories = self.db.get_categories()
-                if i - 1 < len(categories):
-                    category_name = categories[i - 1][1]
-                else:
-                    continue
-            
-            if category_name == self.selected_category:
-                button.config(bg="#4CAF50", fg="white", relief="sunken", borderwidth=3)
-            else:
-                button.config(bg="#f0f0f0", fg="black", relief="raised", borderwidth=2)
-    
-    def load_products(self):
-        """Load products into the tree"""
+        # Configure alternating row colors
+        products_tree.tag_configure('oddrow')
+        products_tree.tag_configure('evenrow')
+        
+        # Scrollbar for products
+        scrollbar = ttk.Scrollbar(tab_frame, orient=tk.VERTICAL, command=products_tree.yview)
+        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        products_tree.configure(yscrollcommand=scrollbar.set)
+        
+        # Double-click to add to cart
+        products_tree.bind("<Double-1>", lambda event: self.add_to_cart_from_tab(event, products_tree))
+        
+        # Add tab to notebook
+        tab_text = f"{icon} {category_name}"
+        self.category_notebook.add(tab_frame, text=tab_text)
+        
+        # Store reference to the tree
+        self.category_tabs[category_name] = products_tree
+        
+        # Load products for this category
+        self.load_products_for_category(category_name, products_tree)
+
+    def load_products_for_category(self, category_name, products_tree):
+        """Load products for a specific category into the tree"""
         # Clear existing items
-        for item in self.products_tree.get_children():
-            self.products_tree.delete(item)
+        for item in products_tree.get_children():
+            products_tree.delete(item)
         
-        # Get products
+        # Get products from database
         products = self.db.get_products()
         
-        # Filter by category if selected
-        if hasattr(self, 'selected_category') and self.selected_category != "All Categories":
-            products = [p for p in products if p[8] == self.selected_category]  # p[8] is category_name
+        # Filter products by category
+        if category_name == "All Categories":
+            filtered_products = products
+        else:
+            filtered_products = [p for p in products if p[8] == category_name]  # p[8] is category_name
         
-        # Insert products
-        for product in products:
-            self.products_tree.insert("", tk.END, values=(
+        # Insert products into tree with alternating row colors
+        for index, product in enumerate(filtered_products):
+            # Ensure price is a float before formatting
+            try:
+                price = float(product[3]) if product[3] is not None else 0.0
+            except (ValueError, TypeError):
+                price = 0.0
+            
+            # Determine row tag for alternating colors
+            row_tag = 'evenrow' if index % 2 == 0 else 'oddrow'
+                
+            products_tree.insert("", "end", values=(
                 product[0],  # ID
                 product[1],  # Name
-                product[8] if len(product) > 8 else "N/A",  # Category name
-                f"${product[3]:.2f}"  # Price
-            ))
+                f"${price:.2f}"  # Price
+            ), tags=(row_tag,))
     
-    def filter_products(self, event=None):
-        """Filter products by selected category"""
-        self.load_products()
-    
-    def add_to_cart(self, event=None):
-        """Add double-clicked product to cart"""
-        selection = self.products_tree.selection()
+    def add_to_cart_from_tab(self, event, products_tree):
+        """Add selected product to cart from tab view"""
+        selection = products_tree.selection()
         if not selection:
             return
         
-        item = self.products_tree.item(selection[0])
-        product_id = item['values'][0]  # ID is first column
-        product_name = item['values'][1]  # Name is second column
-        price = float(item['values'][3].replace('$', ''))  # Price is fourth column
+        item = products_tree.item(selection[0])
+        product_id = item['values'][0]
+        product_name = item['values'][1]
+        price = float(item['values'][2].replace('$', ''))
         
-        # Get stock from database
+        # Get the full product details from database
         products = self.db.get_products()
         product = next((p for p in products if p[0] == product_id), None)
         
@@ -345,19 +329,52 @@ class POSMainWindow:
                     self.cart_items[i]['quantity'] += 1
                     self.cart_items[i]['total'] = self.cart_items[i]['quantity'] * price
                 else:
-                    messagebox.showwarning("Stock Limit", f"Cannot add more {product_name}. Stock limit reached.")
-                self.update_cart_display()
-                return
+                    messagebox.showwarning("Insufficient Stock", f"Only {stock} units available!")
+                break
+        else:
+            # Add new item to cart
+            self.cart_items.append({
+                'id': product_id,
+                'name': product_name,
+                'price': price,
+                'quantity': 1,
+                'total': price
+            })
         
-        # Add new item to cart
-        self.cart_items.append({
-            'id': product_id,
-            'name': product_name,
-            'price': price,
-            'quantity': 1,
-            'total': price
-        })
         self.update_cart_display()
+        self.update_totals()
+
+    def select_category(self, category_name):
+        """Select a category and filter products - now handled by tabs"""
+        self.selected_category = category_name
+        # Note: Tab selection automatically handles category filtering
+        # No need to update buttons or filter products manually
+    
+    def update_category_buttons(self):
+        """Update the visual state of category buttons - not needed with tabs"""
+        # This method is kept for compatibility but does nothing with tab interface
+        pass
+    
+    def load_products(self):
+        """Load products into all category tabs"""
+        # If we have the tab system, reload all tabs
+        if hasattr(self, 'category_notebook') and hasattr(self, 'category_tabs'):
+            # Reload each tab's products
+            for category_name, products_tree in self.category_tabs.items():
+                self.load_products_for_category(category_name, products_tree)
+        # If no tab system exists yet, do nothing (compatibility)
+        # This prevents errors during initialization
+    
+    def filter_products(self, event=None):
+        """Filter products by selected category"""
+        self.load_products()
+    
+    def add_to_cart(self, event=None):
+        """Add double-clicked product to cart - compatibility method for tab interface"""
+        # This method is kept for compatibility but doesn't work with tab interface
+        # Products should be added using double-click on individual category tabs
+        # Each tab has its own add_to_cart_from_tab method
+        pass
     
     def add_selected_to_cart(self):
         """Add selected product to cart"""
@@ -561,33 +578,14 @@ class POSMainWindow:
         ProductDialog(self.root, self.db, callback=self.load_products)
     
     def edit_product(self):
-        """Edit selected product"""
-        selection = self.products_tree.selection()
-        if not selection:
-            messagebox.showwarning("No Selection", "Please select a product to edit.")
-            return
-        
-        item = self.products_tree.item(selection[0])
-        product_id = item['values'][0]
-        ProductDialog(self.root, self.db, product_id=product_id, callback=self.load_products)
+        """Edit selected product - now managed through Product Management dialog"""
+        # With tab interface, product editing is done through the management dialog
+        self.manage_products()
     
     def delete_product(self):
-        """Delete selected product"""
-        selection = self.products_tree.selection()
-        if not selection:
-            messagebox.showwarning("No Selection", "Please select a product to delete.")
-            return
-        
-        item = self.products_tree.item(selection[0])
-        product_id = item['values'][0]
-        product_name = item['values'][1]
-        
-        if messagebox.askyesno("Confirm Delete", f"Are you sure you want to delete '{product_name}'?"):
-            if self.db.delete_product(product_id):
-                messagebox.showinfo("Success", "Product deleted successfully!")
-                self.load_products()
-            else:
-                messagebox.showerror("Error", "Failed to delete product.")
+        """Delete selected product - now managed through Product Management dialog"""
+        # With tab interface, product deletion is done through the management dialog
+        self.manage_products()
     
     def manage_products(self):
         """Open product management dialog"""
@@ -952,9 +950,13 @@ class ProductManagementDialog:
         self.products_tree.column("ID", width=50)
         self.products_tree.column("Name", width=200)
         self.products_tree.column("Category", width=120)
-        self.products_tree.column("Price", width=80)
+        self.products_tree.column("Price", width=80, anchor='e')  # Right align price
         self.products_tree.column("Stock", width=80)
         self.products_tree.column("Barcode", width=100)
+        
+        # Configure alternating row colors
+        self.products_tree.tag_configure('oddrow')
+        self.products_tree.tag_configure('evenrow')
         
         # Form for adding/editing products
         form_frame = ttk.LabelFrame(frame, text="Product Details", padding="10")
@@ -1022,7 +1024,10 @@ class ProductManagementDialog:
             self.products_tree.delete(item)
         
         products = self.db.get_products()
-        for product in products:
+        for index, product in enumerate(products):
+            # Determine row tag for alternating colors
+            row_tag = 'evenrow' if index % 2 == 0 else 'oddrow'
+            
             self.products_tree.insert("", tk.END, values=(
                 product[0],  # ID
                 product[1],  # Name
@@ -1030,7 +1035,7 @@ class ProductManagementDialog:
                 f"${product[3]:.2f}",  # Price
                 product[4],  # Stock
                 product[5] or ""  # Barcode
-            ))
+            ), tags=(row_tag,))
     
     def on_product_select(self, event):
         """Handle product selection"""
